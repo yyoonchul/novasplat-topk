@@ -1,0 +1,125 @@
+--- run_inference.py
++++ run_inference_final.py
+@@ -15,6 +15,7 @@
+ from tqdm import tqdm
+ 
+ from novasplat.datasets.bop import BOPValDataset
++from ransac_topk import topk_solutions  # final: change 1
+ from novasplat.features.dense_features import (
+     GEDI_CONFIG,
+     MODEL_TO_NUM_LAYERS,
+@@ -324,6 +325,14 @@
+             "Default 10.0."
+         ),
+     )
++    parser.add_argument("--ransac-topk", type=int, default=1,
++                        help="final: RANSAC solutions to keep (official 1, final 3)")
++    parser.add_argument("--ransac-min-deg", type=float, default=30.0,
++                        help="final: min rotation difference (deg) between kept RANSAC solutions")
++    parser.add_argument("--refinement-patience", type=int, default=30,
++                        help="final: stop refinement after this many iterations without improvement (official 30, final 5)")
++    parser.add_argument("--seed", type=int, default=None,
++                        help="seed torch before each sample's RANSAC (reported runs: 0; official: unseeded)")
+     parser.add_argument(
+         "--refiner",
+         default="photometric",
+@@ -386,6 +395,10 @@
+     icp_max_correspondence_dist: float = 50.0,
+     icp_voxel_size: float = 3.0,
+     icp_method: str = "point_to_point",
++    ransac_topk: int = 1,
++    ransac_min_deg: float = 30.0,
++    refinement_patience: int = 30,
++    seed: int | None = None,
+ ):
+     """Run the Novasplat inference for a given data and result directory.
+ 
+@@ -598,6 +611,7 @@
+                     debug_dir=refinement_debug_dir,
+                     template_root=template_root,
+                     optimizer_config=OptimizerConfig(
++                        early_stopping_patience=refinement_patience,  # final: change 2 (official 30)
+                         geo_weight=refinement_geo_weight,
+                         epsilon_translation_z=refinement_epsilon_z,
+                         epsilon_translation_xy=refinement_epsilon_xy,
+@@ -778,6 +792,8 @@
+                     "refinement_time": 0.0,
+                 }
+ 
++            if seed is not None:
++                torch.manual_seed(seed * 1_000_003 + int(global_idx))
+             try:
+                 rotation, translation = geometry_ransac_se3(
+                     keypoints_a, keypoints_b, idx_1, idx_2
+@@ -793,6 +809,9 @@
+                 rotation, translation = least_squares_se3(
+                     keypoints_a, keypoints_b, idx_1, idx_2
+                 )
++            # final: change 1, official solution first, then up to K-1 RANSAC solutions >min_deg apart
++            solutions = topk_solutions(keypoints_a, keypoints_b, idx_1, idx_2, rotation, translation,
++                                       k=ransac_topk, min_deg=ransac_min_deg)
+ 
+             device = rotation.device
+             # Generate Symmetry Hypotheses
+@@ -809,17 +828,20 @@
+                 [[-1, 0, 0], [0, 1, 0], [0, 0, -1]], dtype=torch.float32, device=device
+             )
+ 
+-            hypotheses = [
+-                rotation,
+-                rotation @ rotZ_90,
+-                rotation @ rotZ_180,
+-                rotation @ rotZ_270,
+-                rotation @ rotY_180,
+-            ]
++            hypotheses = []  # final: (rotation, translation) for each solution x 5 symmetries
++            for sol_R, sol_t in solutions:
++                hypotheses += [
++                    (sol_R, sol_t),
++                    (sol_R @ rotZ_90.to(sol_R.dtype), sol_t),
++                    (sol_R @ rotZ_180.to(sol_R.dtype), sol_t),
++                    (sol_R @ rotZ_270.to(sol_R.dtype), sol_t),
++                    (sol_R @ rotY_180.to(sol_R.dtype), sol_t),
++                ]
+ 
+             best_selection_score = -1.0
+             best_linear_score = 0.0
+             best_rotation = rotation
++            best_translation = translation
+ 
+             # Prep for Dense Verification
+             keypoints_a_dev = keypoints_a.to(device)
+@@ -843,8 +865,8 @@
+             )
+ 
+             # Score each hypothesis
+-            for rot_hyp in hypotheses:
+-                transformed_a_full = (rot_hyp @ keypoints_a_dev.T).T + translation
++            for rot_hyp, t_hyp in hypotheses:
++                transformed_a_full = (rot_hyp @ keypoints_a_dev.T).T + t_hyp
+                 dists = torch.cdist(pts_b_sample, transformed_a_full)
+                 min_dist, min_idx = dists.min(dim=1)
+ 
+@@ -887,9 +909,11 @@
+                 if selection_score > best_selection_score:
+                     best_selection_score = selection_score
+                     best_rotation = rot_hyp
++                    best_translation = t_hyp
+                     best_linear_score = linear_score
+ 
+             rotation = best_rotation
++            translation = best_translation
+             feature_aware_score = best_linear_score
+             _coarse_time = time.perf_counter() - _t_coarse_start
+ 
+@@ -1348,6 +1372,10 @@
+         icp_max_correspondence_dist=args.icp_max_correspondence_dist,
+         icp_voxel_size=args.icp_voxel_size,
+         icp_method=args.icp_method,
++        ransac_topk=args.ransac_topk,
++        ransac_min_deg=args.ransac_min_deg,
++        refinement_patience=args.refinement_patience,
++        seed=args.seed,
+     )
+ 
+ 

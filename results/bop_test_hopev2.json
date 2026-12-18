@@ -1,0 +1,4 @@
+{"url": "https://bop.felk.cvut.cz/sub_info/56488/", "submitted_utc": "2026-12-14 11:53", "public": false,
+ "task": "Model-free 6D detection of unseen objects", "dataset": "HOPEv2", "method": "NovaSplatTopK",
+ "AP": 0.563, "AP_25": 0.543, "AP_25_mm": 0.342, "AP_MSPD": 0.583, "AP_MSSD": 0.543, "AP_MSSD_mm": 0.342, "average_time_per_image": 43.806,
+ "leaderboard_NovaSplat_CNOS25": {"date": "2026-07-09", "AP": 0.529, "AP_MSSD": 0.509, "AP_MSPD": 0.548, "time": 56.3}}

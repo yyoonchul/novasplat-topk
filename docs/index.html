@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NovaSplat-TopK · More accurate and faster model-free 6D pose on HOPEv2</title>
+<meta name="description" content="Two inference-time changes to NovaSplat, the top open model-free 6D pose method on HOPEv2: keep three RANSAC poses instead of one, and stop refinement earlier. Validation AR 0.755 to 0.797, 60 s to 34 s per image. Course project, Robot Vision, Seoul National University, Fall 2026.">
+<meta property="og:title" content="NovaSplat-TopK">
+<meta property="og:description" content="Keep more RANSAC poses, stop refinement earlier: more accurate and faster model-free 6D pose on HOPEv2.">
+<meta property="og:image" content="assets/case_can.png">
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+:root{--ink:#16161a;--muted:#5f5f66;--line:#e4e4e8;--soft:#f6f6f8;--accent:#c2410c;--accent-soft:#fff1e8;--max:1000px}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:Pretendard,Inter,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:var(--ink);background:#fff;line-height:1.65;font-size:17px}
+a{color:var(--accent);text-underline-offset:3px}
+code{font-family:"JetBrains Mono","SF Mono",Menlo,Consolas,monospace;font-size:.88em;background:var(--soft);padding:.1em .35em;border-radius:4px}
+pre{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:16px 18px;overflow-x:auto;font-size:14px;line-height:1.55}
+pre code{background:none;padding:0}
+.wrap{max-width:var(--max);margin:0 auto;padding:0 24px}
+header{padding:64px 0 28px}
+.kicker{font-size:14px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--accent);margin:0 0 14px}
+h1{font-size:clamp(34px,5vw,50px);line-height:1.12;letter-spacing:-.02em;margin:0 0 16px}
+.lede{font-size:20px;color:var(--muted);margin:0 0 22px;max-width:780px}
+.meta{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:15px;color:var(--muted);margin:0 0 22px;padding:0;list-style:none}
+.btns{display:flex;flex-wrap:wrap;gap:10px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;border:1px solid var(--line);color:var(--ink);text-decoration:none;font-weight:600;font-size:15px}
+.btn.primary{background:var(--ink);border-color:var(--ink);color:#fff}
+figure{margin:0}
+figcaption{font-size:15px;color:var(--muted);margin-top:10px}
+.hero{border:1px solid var(--line);border-radius:14px;padding:18px;overflow-x:auto}
+.hero img{display:block;width:100%;min-width:760px;height:auto}
+section{padding:44px 0 8px}
+h2{font-size:28px;letter-spacing:-.01em;line-height:1.25;margin:0 0 14px}
+p{margin:0 0 14px}
+.fig{border:1px solid var(--line);border-radius:14px;padding:16px;overflow-x:auto;background:#fff}
+.fig img{display:block;width:100%;height:auto}
+.fig.wide img{min-width:860px}
+.fig.chart img{min-width:600px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:6px 0 22px}
+.stat{background:var(--soft);border-radius:12px;padding:16px 18px}
+.stat .n{font-size:30px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
+.stat .n span{color:var(--accent)}
+.stat .l{font-size:14.5px;color:var(--muted);margin-top:6px;line-height:1.45}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+table{border-collapse:collapse;width:100%;font-size:15.5px;margin:8px 0 16px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:700;color:var(--muted);font-size:14px}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.ours td{font-weight:700}
+.tbl{overflow-x:auto}
+ul{padding-left:22px;margin:0 0 14px}
+li{margin:4px 0}
+footer{border-top:1px solid var(--line);margin-top:56px;padding:28px 0 56px;color:var(--muted);font-size:14.5px}
+@media (max-width:820px){.stats,.two{grid-template-columns:1fr}body{font-size:16px}header{padding-top:40px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <p class="kicker">Course project · 3D vision for robots</p>
+  <h1>NovaSplat-TopK</h1>
+  <p class="lede">Two inference-time changes to NovaSplat, the strongest open model-free 6D pose method on HOPEv2. Keep three RANSAC poses instead of one, and stop refinement earlier. Nothing is retrained.</p>
+  <ul class="meta">
+    <li>Robot Vision</li>
+    <li>Seoul National University, Fall 2026</li>
+    <li>Team of three · this page covers my part</li>
+  </ul>
+  <div class="btns">
+    <a class="btn primary" href="https://github.com/yyoonchul/novasplat-topk">Code on GitHub</a>
+    <a class="btn" href="https://github.com/yyoonchul/novasplat-topk/blob/main/report/NovaSplat-TopK_report.pdf">Report (PDF)</a>
+    <a class="btn" href="#results">Results</a>
+  </div>
+</header>
+
+<figure class="hero">
+  <img src="assets/case_can.png" alt="Four panels of a can in a cluttered scene. NovaSplat keeps one RANSAC pose, which is off by 122 degrees and 55 millimeters. NovaSplat-TopK keeps three poses with scores 65.5, 142.1, and 55.6 and picks pose 2, which is off by 1.2 degrees and 0.4 millimeters.">
+  <figcaption>RANSAC fits the wrong part of the can. The original pipeline keeps only that pose, so all five of its symmetry candidates share the wrong position. Keeping two more poses gives NovaSplat's own feature score a better option, and it prefers that option clearly: 142.1 against 65.5.</figcaption>
+</figure>
+
+<section id="why">
+  <h2>Why I worked on it</h2>
+  <p>Robot Vision covers how a robot perceives its surroundings with cameras: 3D reconstruction, object recognition, and tracking. Our team took on a problem a manipulation robot meets every day: estimating the 3D position and orientation of an object it has never seen and has no CAD model for. The robot gets a short reference video of the object and then has to find the object's 6D pose in a cluttered scene.</p>
+  <p>This is the model-free track of the BOP Challenge. My part was NovaSplat on the HOPEv2 dataset. When we chose it, NovaSplat had the top model-free score on HOPEv2 and its full code was public, so it was the strongest method we could study end to end. The goal was to make it more accurate or faster without training anything new.</p>
+</section>
+
+<section id="change">
+  <h2>What I changed</h2>
+  <div class="fig wide"><img src="assets/pipeline.svg" alt="Pipeline with four stages: onboarding, detection and matching, coarse pose, refinement. The first two are unchanged. Coarse pose now keeps up to three RANSAC poses whose rotations differ by more than 30 degrees, giving 15 candidates scored by NovaSplat's own feature score, for AR plus 0.048 at 0.6 seconds extra per image. Refinement stops after 5 steps without improvement instead of 30, cutting it from 38.6 to 11.3 seconds per image."></div>
+  <p style="margin-top:16px"><b>Keep more RANSAC poses.</b> NovaSplat runs RANSAC on 3D matches from the depth image and keeps only the pose with the most inliers. It then scores five symmetry versions of that pose. When RANSAC fits the wrong part of the object, all five share the wrong position, and the refiner can move a pose only about 10° and 10&nbsp;mm. I keep up to three RANSAC poses whose rotations differ by more than 30°, build the same five versions of each, and let NovaSplat's existing feature score pick from the 15. In the same run, this fixed 48 clearly wrong poses and broke 8.</p>
+  <p><b>Stop refinement earlier.</b> The refiner renders the 3DGS model, compares it with the image and depth, and stops after 30 steps without improvement. For a typical object the last improvement comes around step 10, so most of that time is waiting. Stopping after 5 steps cuts refinement from 38.6&nbsp;s to 11.3&nbsp;s per image, and refinement keeps almost all of its accuracy gain. The authors use a similar shortcut in NovaSplat-Lite. My contribution here is checking that it holds together with the extra poses.</p>
+  <p>The patch to the official <code>run_inference.py</code> changes 46 lines.</p>
+</section>
+
+<section id="results">
+  <h2>Results</h2>
+  <div class="stats">
+    <div class="stat"><div class="n">0.529 → <span>0.563</span></div><div class="l">AP on the hidden HOPEv2 test set, scored by the BOP server</div></div>
+    <div class="stat"><div class="n">0.755 → <span>0.797</span></div><div class="l">AR on HOPEv2 val, 920 targets</div></div>
+    <div class="stat"><div class="n">60 s → <span>34 s</span></div><div class="l">Time per image on HOPEv2 val, NVIDIA L40S</div></div>
+  </div>
+  <div class="fig chart"><img src="assets/bop_test.svg" alt="Horizontal bar chart of AP on the HOPEv2 test set. NovaSplat-TopK (ours, private) 0.563, NovaSplat 0.529, X0 0.473, GFreeDet2 0.452, GFreeDet2 default 2D 0.411, GFreeDet2-lite 0.396, OPFormer 0.335, NeMO-Pose 0.302."></div>
+  <p style="margin-top:16px">The test labels are hidden, so only the BOP server can score the test set. Our submission scored AP 0.563 (MSSD 0.543, MSPD 0.583). The best public score on the day was 0.529, submitted by the NovaSplat authors. The gain on test, +0.034, is close to the gain on validation, +0.043.</p>
+  <div class="fig chart" style="margin-top:20px"><img src="assets/time.svg" alt="Stacked bar chart of time per image on HOPEv2 val. NovaSplat: detection 3.3, coarse pose 18.3, refinement 38.6, total 60.2 seconds. NovaSplat-TopK: detection 3.3, coarse pose 19.5, refinement 11.3, total 34.1 seconds."></div>
+  <h2 style="margin-top:36px;font-size:22px">Validation, step by step</h2>
+  <p>I tuned on scenes 1–5 of HOPEv2 val and kept scenes 6–10 as a held-out check. All rows use CNOS25 detections, as in the leaderboard submission.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Method</th><th class="num">AR</th><th class="num">AR, held-out</th><th class="num">AP</th><th class="num">Time per image</th></tr></thead>
+    <tbody>
+      <tr><td>NovaSplat (public code)</td><td class="num">0.755</td><td class="num">0.768</td><td class="num">0.726</td><td class="num">60.2 s</td></tr>
+      <tr><td>+ 3 RANSAC poses</td><td class="num">0.803</td><td class="num">0.814</td><td class="num">0.777</td><td class="num">60.8 s</td></tr>
+      <tr class="ours"><td>+ early stop (NovaSplat-TopK)</td><td class="num">0.797</td><td class="num">0.812</td><td class="num">0.769</td><td class="num">34.1 s</td></tr>
+    </tbody>
+  </table></div>
+  <p>The final setting gains +0.042 AR on all of val (95% CI +0.020 to +0.064) and +0.044 on the held-out scenes alone. Why three poses and not more: before refinement, keeping 1, 2, 3, 4, or 5 poses gave AR 0.738, 0.778, 0.787, 0.789, and 0.789.</p>
+</section>
+
+<section id="next">
+  <h2>What is left</h2>
+  <ul>
+    <li>The final setting still loses 0.203 AR. The largest part, 0.072, is picking the wrong candidate when a good one exists, usually an object flipped by 180°. Limited precision costs 0.063, mostly a tilt of a few degrees. Detection misses cost 0.047.</li>
+    <li>Replacing the refiner with GoTrack or ICP made results worse.</li>
+    <li>The test submission is private. Our onboarding took 15–23 minutes per object, longer than the BOP limit of 5 minutes, so I would check with the organizers before publishing it on the leaderboard.</li>
+    <li>The 0.529 baseline is the authors' own submission. I did not rerun their version on the test set.</li>
+  </ul>
+</section>
+
+<section id="code">
+  <h2>Run it</h2>
+  <p>The repository holds a patch, not a fork. <code>patch/make_final.py</code> applies the change to the official <code>run_inference.py</code> at commit <code>8b36ea2</code> and stops if the code does not match. Onboarding assets, CNOS25 detections, and the HOPEv2 data come from the official pipeline. See the <a href="https://github.com/yyoonchul/novasplat-topk#readme">README</a>.</p>
+<pre><code>python3 patch/make_final.py &lt;novasplat&gt;/run_inference.py patch/run_inference_final.py
+bash patch/run_final.sh &lt;novasplat repo&gt; &lt;bop data dir&gt; &lt;output dir&gt;</code></pre>
+</section>
+
+<footer>
+  <p>Yoonchul Yi · Seoul National University, Department of Mechanical Engineering · <a href="https://yoonchulyi.com">yoonchulyi.com</a></p>
+  <p>Built on <a href="https://github.com/POSE-Lab/novasplat">NovaSplat</a> (Floros et al., WACV), CNOS, DINOv3, GeDi, and the BOP toolkit. Images from the HOPE dataset (Tyree et al., IROS 2022). Experiments ran on an AWS GPU instance provided by the course.</p>
+</footer>
+</div>
+</body>
+</html>
